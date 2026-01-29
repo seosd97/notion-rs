@@ -127,6 +127,15 @@ cargo clippy
 cargo fmt
 ```
 
+## Documentation
+
+For detailed documentation, see:
+
+- **[QUICK_START.md](QUICK_START.md)** - Quick start guide (Korean)
+- **[LEARNING_GUIDE.md](LEARNING_GUIDE.md)** - Detailed learning guide with Rust concepts (Korean)
+- **[REFACTORING_GUIDE.md](REFACTORING_GUIDE.md)** - Refactoring patterns and best practices (Korean)
+- **[NODEJS_VS_RUST.md](NODEJS_VS_RUST.md)** - Node.js vs Rust comparison guide (Korean)
+
 ## License
 
 MIT

@@ -2,585 +2,210 @@
 
 ## 프로젝트 개요
 
-이 프로젝트는 Rust로 작성된 기본적인 Notion CLI 도구입니다. Rust 학습 목적으로 만들어졌으며, 실제 Notion API와 통신하여 페이지를 조회하고 검색할 수 있습니다.
+이 프로젝트는 Rust로 작성된 Notion CLI 도구입니다. 학습용 저장소이지만, 현재 코드는 실제로 페이지를 읽고 쓰는 데 필요한 최소 기능을 갖춘 1차 릴리스를 목표로 합니다.
+
+현재 범위:
+
+- `list`: 공유된 페이지 목록 조회
+- `search`: 키워드 기반 페이지 검색
+- `get`: 페이지 메타데이터 확인
+- `read`: 페이지 블록 내용을 텍스트로 읽기
+- `create`: 부모 페이지 아래 새 페이지 생성
+- `append`: 기존 페이지에 문단 블록 추가
 
 ## 프로젝트 구조
 
-```
+```text
 notion-rs/
-├── Cargo.toml             # 프로젝트 설정 및 의존성 관리
-├── README.md              # 사용법 설명
-├── QUICK_START.md         # 빠른 시작 가이드
-├── LEARNING_GUIDE.md      # 상세 학습 가이드 (이 문서)
-├── REFACTORING_GUIDE.md   # 리팩토링 가이드
-├── .env.example           # 환경변수 예시
-├── .gitignore             # Git 무시 파일
+├── Cargo.toml
+├── README.md
+├── QUICK_START.md
+├── LEARNING_GUIDE.md
+├── REFACTORING_GUIDE.md
+├── NODEJS_VS_RUST.md
+├── agent.md
+├── .env.example
 └── src/
-    ├── main.rs            # 애플리케이션 진입점 (63 라인)
-    ├── lib.rs             # 라이브러리 공개 인터페이스 (7 라인)
-    ├── cli.rs             # CLI 정의 (23 라인)
-    ├── client.rs          # HTTP 클라이언트 (121 라인)
-    └── models.rs          # 데이터 모델 (12 라인)
+    ├── main.rs
+    ├── lib.rs
+    ├── cli.rs
+    ├── config.rs
+    ├── client.rs
+    ├── output.rs
+    ├── models.rs
+    └── notion/
+        ├── mod.rs
+        ├── parser.rs
+        └── requests.rs
 ```
 
-**모듈형 구조의 장점:**
-- 명확한 책임 분리
-- 높은 가독성
-- 쉬운 테스트
-- 라이브러리 재사용 가능
-- 쉬운 유지보수
+### 각 파일의 책임
 
-## 핵심 기능 설명
+- `src/cli.rs`: CLI 명령과 인자 정의
+- `src/config.rs`: 환경변수와 앱 설정
+- `src/client.rs`: Notion API 호출 흐름과 HTTP 전송
+- `src/notion/parser.rs`: Notion 응답 JSON을 내부 모델로 변환
+- `src/notion/requests.rs`: Notion 요청 body 생성
+- `src/output.rs`: 터미널 출력 포맷팅
+- `src/models.rs`: 외부 출력에 사용하는 페이지/블록 모델
+- `src/main.rs`: 명령 분기와 모듈 조립
+- `src/lib.rs`: 라이브러리 재노출
 
-### 1. 의존성 관리 (Dependencies)
-
-#### Cargo.toml
+## 의존성
 
 ```toml
 [dependencies]
-clap = { version = "4.5", features = ["derive"] }  # CLI 인자 파싱
-reqwest = { version = "0.12", features = ["json"] } # HTTP 클라이언트
-serde = { version = "1.0", features = ["derive"] } # 직렬화/역직렬화
-serde_json = "1.0"                                # JSON 처리
-tokio = { version = "1.0", features = ["full"] }  # 비동기 런타임
-anyhow = "1.0"                                     # 에러 처리
+clap = { version = "4.5", features = ["derive", "env"] }
+reqwest = { version = "0.12", features = ["json"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tokio = { version = "1.0", features = ["full"] }
+anyhow = "1.0"
 ```
 
-**의존성 설명:**
-- **clap**: Command-line argument parser. `derive` feature를 사용하여 구조체에서 CLI 인터페이스를 자동으로 생성합니다.
-- **reqwest**: HTTP 요청을 보내는 라이브러리. `json` feature는 JSON 처리를 지원합니다.
-- **serde**: 데이터 직렬화/역직렬화 프레임워크. `derive` feature로 매크로를 사용할 수 있습니다.
-- **serde_json**: JSON 데이터 구조체와 Rust 타입 간의 변환을 담당합니다.
-- **tokio**: Rust의 비동기 런타임. `full` feature는 다양한 비동기 기능을 제공합니다.
-- **anyhow**: 에러 처리를 간단하게 만들어주는 라이브러리.
+핵심 역할:
 
-### 2. CLI 구조 정의
+- `clap`: 명령줄 인터페이스 정의
+- `reqwest`: HTTP 클라이언트
+- `serde`, `serde_json`: JSON 처리
+- `tokio`: 비동기 런타임
+- `anyhow`: 실용적인 에러 전파
 
-#### Struct 및 Enum 사용
+## CLI 설계
 
 ```rust
-#[derive(Parser)]
-#[command(name = "notion-cli")]
-#[command(about = "A basic Notion CLI tool", long_about = None)]
-struct Cli {
-    #[command(subcommand)]
-    command: Commands,
-}
-
 #[derive(Subcommand)]
 enum Commands {
     List { limit: Option<u32> },
-    Get { page_id: String },
-    Search { query: String },
+    Get { page_id: String, json: bool },
+    Read { page_id: String, max_depth: u8 },
+    Search { query: String, limit: Option<u32> },
+    Create { title: String, parent_page_id: String, content: Option<String> },
+    Append { page_id: String, content: String },
 }
 ```
 
-**설명:**
-- **#[derive(Parser)]**: clap의 매크로로, 구조체를 CLI 파서로 변환합니다.
-- **struct Cli**: CLI의 최상위 구조체로, 하위 명령어를 포함합니다.
-- **enum Commands**: 하위 명령어들을 정의합니다. Rust의 enum은 태그가 있는 유니온(union)입니다.
+이 구조에서 중요한 점:
 
-**Rust 학습 포인트:**
-- **derive 매크로**: 컴파일 타임에 코드를 자동으로 생성합니다.
-- **enum과 match**: Rust의 enum은 패턴 매칭과 함께 사용될 때 강력합니다.
-- **Option<T>**: 값이 있거나 없을 수 있는 타입. `Option<u32>`는 limit이 선택사항임을 나타냅니다.
+- `clap` derive 매크로로 CLI 정의와 파서를 합친다.
+- `Option<T>`로 선택 인자를 자연스럽게 표현한다.
+- `NOTION_PARENT_PAGE_ID`는 `create` 명령에서 환경변수로도 받을 수 있다.
+- `limit`는 1 이상으로 제한해 잘못된 입력을 CLI 단계에서 막는다.
 
-### 3. 데이터 모델링
+## 데이터 모델
 
 ```rust
-#[derive(Debug, Serialize, Deserialize)]
-struct NotionPage {
-    id: String,
-    #[serde(rename = "created_time")]
-    created_time: String,
-    #[serde(rename = "last_edited_time")]
-    last_edited_time: String,
-    #[serde(default)]
-    title: String,
+pub struct NotionPage {
+    pub id: String,
+    pub created_time: String,
+    pub last_edited_time: String,
+    pub title: String,
+    pub url: String,
+    pub parent_kind: String,
+}
+
+pub struct NotionBlock {
+    pub id: String,
+    pub block_type: String,
+    pub text: String,
+    pub has_children: bool,
+    pub checked: bool,
+    pub children: Vec<NotionBlock>,
 }
 ```
 
-**설명:**
-- **#[serde(rename = "...")]**: JSON 필드명과 Rust 구조체 필드명을 매핑합니다.
-- **#[serde(default)]**: 필드가 없을 경우 기본값을 사용합니다.
+설계 포인트:
 
-**Rust 학습 포인트:**
-- **struct**: 데이터를 그룹화하는 방법
-- **trait**: `Debug`, `Serialize`, `Deserialize`는 트레이트(특성)의 예입니다.
-- **속성(attribute)**: `#[]` 문법으로 컴파일러에 추가 정보를 제공합니다.
+- API 전체 응답을 그대로 모델링하지 않고, CLI 출력에 필요한 필드만 남긴다.
+- 페이지와 블록 모두 "가벼운 뷰 모델" 역할을 한다.
+- `children`을 포함해 `read` 명령에서 중첩 블록을 표현할 수 있다.
 
-### 4. HTTP 클라이언트 구현
+## HTTP 클라이언트 설계
 
-```rust
-struct NotionClient {
-    client: reqwest::Client,
-}
+`NotionClient`는 이제 HTTP 흐름 중심 역할을 가진다.
 
-impl NotionClient {
-    fn new(api_key: String) -> Self {
-        let mut headers = header::HeaderMap::new();
-        headers.insert(
-            "Authorization",
-            header::HeaderValue::from_str(&format!("Bearer {}", api_key)).unwrap(),
-        );
-        
-        let client = reqwest::Client::builder()
-            .default_headers(headers)
-            .build()
-            .unwrap();
+1. 공통 헤더와 인증을 설정한다.
+2. Notion API를 호출한다.
+3. 페이지네이션과 재귀 블록 조회 흐름을 관리한다.
 
-        NotionClient { client }
-    }
-}
-```
+현재 중요한 구현 포인트:
 
-**설명:**
-- **impl**: 구현 블록. 메서드를 정의합니다.
-- **Self**: 현재 타입을 나타냅니다.
-- **unwrap()**: Result나 Option에서 값을 추출합니다. 실패 시 패닉(panic)이 발생합니다.
+- API 버전은 `2026-03-11`
+- 401, 403, 404, 429 에 대해 힌트가 있는 에러 메시지 제공
+- `search`와 블록 읽기에서 페이지네이션 처리
+- 응답 파싱은 `notion/parser.rs`, 요청 body 생성은 `notion/requests.rs`로 분리
+- 페이지 제목은 특정 속성 이름이 아니라 `type == "title"` 속성을 스캔해서 추출
 
-**Rust 학습 포인트:**
-- **impl 블록**: 타입에 메서드를 추가하는 방법
-- **빌더 패턴**: 복잡한 객체를 단계별로 구성하는 패턴
-- **unwrap()**: 에러 처리의 가장 간단한 방법 (프로덕션 코드에서는 피해야 함)
+## 비동기와 재귀
 
-### 5. 비동기 메서드
+`read` 명령은 블록 트리를 재귀적으로 읽습니다. Rust에서는 재귀 `async fn`가 그대로는 컴파일되지 않기 때문에, 재귀 호출 지점에서 `Box::pin(...)`으로 future를 박싱해야 합니다.
 
-```rust
-async fn list_pages(&self, limit: Option<u32>) -> anyhow::Result<Vec<NotionPage>> {
-    let url = "https://api.notion.com/v1/search".to_string();
-    
-    let body = serde_json::json!({
-        "filter": {
-            "property": "object",
-            "value": "page"
-        }
-    });
+이 부분은 Rust 학습 포인트로 가치가 큽니다:
 
-    let response = self.client.post(&url).json(&body).send().await?;
+- 비동기 함수는 내부적으로 익명 future 타입을 만든다.
+- 재귀 호출은 future 크기를 무한하게 만들 수 있다.
+- 따라서 명시적인 간접화가 필요하다.
 
-    if !response.status().is_success() {
-        let error_text = response.text().await?;
-        return Err(anyhow::anyhow!("API error: {}", error_text));
-    }
+## JSON 파싱 전략
 
-    let notion_response: NotionResponse = response.json().await?;
-    
-    let pages: Vec<NotionPage> = notion_response.results
-        .into_iter()
-        .filter_map(|page| {
-            // JSON 파싱 로직
-        })
-        .collect();
+초기 버전의 흔한 실수는 페이지 제목을 `properties.Name.title`로 하드코딩하는 것입니다. 현재 버전은 다음 전략을 씁니다:
 
-    Ok(pages)
-}
-```
+1. `properties` 객체를 순회한다.
+2. `type == "title"`인 속성을 찾는다.
+3. `plain_text`를 합쳐 제목을 만든다.
+4. 제목이 없으면 `Untitled`로 대체한다.
 
-**설명:**
-- **async fn**: 비동기 함수
-- **await**: 비동기 작업이 완료될 때까지 기다립니다.
-- **Result<T, E>**: 성공(T) 또는 실패(E)를 나타내는 타입
-- **? 연산자**: 에러가 있으면 즉시 반환합니다.
+이 방식이 더 견고한 이유:
 
-**Rust 학습 포인트:**
-- **async/await**: 비동기 프로그래밍의 핵심
-- **Result 타입**: Rust의 에러 처리 방식
-- **? 연산자**: 에러 전파를 간소화하는 문법
-- **이터레터**: `into_iter()`, `filter_map()`, `collect()`는 함수형 프로그래밍 패턴
+- 데이터베이스마다 제목 속성 이름이 다를 수 있다.
+- 일반 페이지와 데이터베이스 하위 페이지를 모두 다룰 수 있다.
 
-### 6. JSON 처리와 패턴 매칭
+## 쓰기 기능 설계
 
-```rust
-let pages: Vec<NotionPage> = notion_response.results
-    .into_iter()
-    .filter_map(|page| {
-        let id = page.get("id")?.as_str()?.to_string();
-        
-        let title = page
-            .get("properties")
-            .and_then(|props| props.get("Name"))
-            .and_then(|name| name.get("title"))
-            .and_then(|title_array| title_array.as_array())
-            .and_then(|arr| arr.first())
-            .and_then(|first| first.get("plain_text"))
-            .and_then(|text| text.as_str())
-            .unwrap_or("Untitled")
-            .to_string();
+`create`와 `append`는 현재 문단(paragraph) 블록만 지원합니다.
 
-        Some(NotionPage {
-            id,
-            created_time,
-            last_edited_time,
-            title,
-        })
-    })
-    .collect();
-```
+이 선택은 의도적입니다:
 
-**설명:**
-- **filter_map**: 필터링과 매핑을 동시에 수행합니다.
-- **and_then()**: Option이나 Result 체이닝
-- **unwrap_or()**: 기본값 제공
+- v1 범위를 작게 유지한다.
+- Notion 블록 스키마 복잡도를 억제한다.
+- 테스트와 문서화를 단순하게 만든다.
 
-**Rust 학습 포인트:**
-- **Option 체이닝**: 여러 단계의 옵셔널 값 처리
-- **함수형 프로그래밍**: 이터레터 메서드 사용
-- **메서드 체이닝**: 여러 메서드를 연결하여 호출
+본문 문자열은 빈 줄(`\n\n`) 기준으로 나누어 여러 paragraph 블록으로 변환합니다.
 
-### 7. 에러 처리
+## 테스트 전략
 
-```rust
-fn get_api_key() -> anyhow::Result<String> {
-    env::var("NOTION_API_KEY").map_err(|_| {
-        anyhow::anyhow!(
-            "NOTION_API_KEY environment variable not set. Please set it with: export NOTION_API_KEY=your_api_key"
-        )
-    })
-}
-```
+현재는 네트워크 없는 단위 테스트 중심입니다.
 
-**설명:**
-- **map_err()**: 에러 타입을 변환합니다.
-- **anyhow!**: 에러를 생성하는 매크로.
+포함된 테스트:
 
-**Rust 학습 포인트:**
-- **Result<T, E>**: 에러 처리의 기본 타입
-- **에러 변환**: 서로 다른 에러 타입 간의 변환
-- **환경변수 접근**: `env::var()`
+- 데이터베이스 스타일 제목 파싱
+- 일반 페이지 제목 파싱
+- 문단 블록 생성 분리 로직
+- `to_do` 블록 파싱
 
-### 8. 메인 함수와 명령어 매칭
-
-```rust
-#[tokio::main]
-async fn main() -> anyhow::Result<()> {
-    let cli = Cli::parse();
-
-    let api_key = get_api_key()?;
-    let client = NotionClient::new(api_key);
-
-    match cli.command {
-        Commands::List { limit } => {
-            let pages = client.list_pages(limit).await?;
-            // 출력 로직
-        }
-        Commands::Get { page_id } => {
-            let page = client.get_page(&page_id).await?;
-            // 출력 로직
-        }
-        Commands::Search { query } => {
-            let pages = client.search(&query).await?;
-            // 출력 로직
-        }
-    }
-
-    Ok(())
-}
-```
-
-**설명:**
-- **#[tokio::main]**: 비동기 메인 함수
-- **match**: 패턴 매칭을 통한 명령어 분기
-
-**Rust 학습 포인트:**
-- **async main**: 비동기 런타임 사용
-- **match 표현식**: 모든 가능한 경우를 처리
-- **소유권(Ownership)**: `&` 참조자 사용으로 소유권 이동 방지
-
-## Rust 핵심 개념 정리
-
-### 1. 소유권 (Ownership)
-
-Rust의 가장 중요한 개념입니다.
-- 각 값은 소유자(owner)가 하나입니다.
-- 소유자가 범위를 벗어나면 값은 드롭됩니다.
-- `&` (참조자)를 사용하여 소유권을 이전하지 않고 빌릴 수 있습니다.
-
-### 2. 에러 처리
-
-Rust는 예외(exception) 대신 `Result<T, E>` 타입을 사용합니다.
-- `Result<T, E>`: 성공(T) 또는 실패(E)
-- `Option<T>`: 값이 있거나(None) 없음
-- `?` 연산자: 에러 전파
-
-### 3. 패턴 매칭
-
-`match` 표현식을 사용하여 다양한 패턴을 처리할 수 있습니다.
-```rust
-match value {
-    Pattern1 => { /* ... */ }
-    Pattern2 => { /* ... */ }
-    _ => { /* 기본 경우 */ }
-}
-```
-
-### 4. 트레이트 (Traits)
-
-공통 동작을 정의하는 인터페이스입니다.
-- `Debug`: 디버깅 출력 지원
-- `Serialize`, `Deserialize`: 직렬화 지원
-- `Parser`, `Subcommand`: CLI 기능
-
-### 5. 제네릭 (Generics)
-
-타입 파라미터를 사용하여 재사용 가능한 코드를 작성합니다.
-```rust
-fn generic_function<T>(value: T) -> T {
-    value
-}
-```
-
-### 6. 비동기 프로그래밍
-
-`async`/`await` 구문을 사용하여 비동기 작업을 수행합니다.
-```rust
-async fn async_function() -> Result<String, Error> {
-    let response = client.get(url).send().await?;
-    Ok(response.text().await?)
-}
-```
-
-## 사용 예시
-
-### 1. 빌드
+실행 명령:
 
 ```bash
-cargo build --release
+cargo fmt
+cargo test
+cargo clippy --all-targets --all-features -- -D warnings
 ```
 
-### 2. 환경변수 설정
+## 다음에 확장할 수 있는 주제
 
-```bash
-export NOTION_API_KEY=your_api_key_here
-```
+- 데이터베이스/데이터 소스 조회 및 쿼리
+- 더 많은 블록 타입 렌더링
+- 파일 입력 기반 create/append
+- HTTP mocking 기반 통합 테스트
+- 구조화된 JSON 출력 확장
 
-### 3. 실행
+## 정리
 
-```bash
-# 페이지 목록 조회
-./target/release/notion-cli list
+이 프로젝트는 Rust 입문 예제를 넘어서, 다음을 한 번에 연습할 수 있는 작은 실전 저장소입니다:
 
-# 페이지 상세 조회
-./target/release/notion-cli get <page_id>
-
-# 페이지 검색
-./target/release/notion-cli search "query"
-```
-
-## 추가 학습 리소스
-
-- [The Rust Programming Language](https://doc.rust-lang.org/book/)
-- [Rust by Example](https://doc.rust-lang.org/rust-by-example/)
-- [Tokio Documentation](https://tokio.rs/)
-- [Clap Documentation](https://docs.rs/clap/)
-
-## 개선 제안
-
-이 프로젝트를 통해 학습한 후 다음 기능을 추가해 볼 수 있습니다:
-
-1. 페이지 생성 기능
-2. 페이지 내용 수정 기능
-3. 더 많은 필터링 옵션
-4. 설정 파일 지원 (API 키 관리)
-5. 캐싱 기능
-6. 더 나은 에러 메시지
-7. 테스트 코드 추가
-8. 로깅 기능
-9. 색상 출력 (colored crate 사용)
-10. 진행 표시기 (indicatif crate 사용)
-
----
-
-## 리팩토링 및 코드 개선 패턴
-
-이 프로젝트에서 적용한 실전 리팩토링 패턴들입니다.
-
-### 1. 코드 중복 제거 (DRY 원칙)
-
-**문제:** `list_pages`와 `search` 메서드에서 페이지 파싱 로직이 중복됨
-
-```rust
-// 중복되는 코드
-let pages: Vec<NotionPage> = results
-    .into_iter()
-    .filter_map(|page| {
-        let id = page.get("id")?.as_str()?.to_string();
-        // ... 반복되는 로직
-    })
-    .collect();
-```
-
-**해결:** 별도의 헬퍼 함수로 분리
-
-```rust
-// client.rs
-fn parse_page(page: &serde_json::Value) -> Option<NotionPage> {
-    let id = page.get("id")?.as_str()?.to_string();
-    // ... 파싱 로직
-}
-
-async fn search_api(&self, body: serde_json::Value) -> anyhow::Result<Vec<NotionPage>> {
-    // ...
-    let pages: Vec<NotionPage> = results
-        .iter()
-        .filter_map(parse_page)  // 클로저 대신 함수 직접 전달
-        .collect();
-    Ok(pages)
-}
-```
-
-**학습 포인트:**
-- **함수 추출 (Extract Function)**: 반복되는 로직을 별도 함수로 분리
-- **참조자 사용**: `&serde_json::Value`로 소유권 이동 방지
-- **함수 직접 전달**: 클로저 대신 `parse_page` 함수 직접 사용 (clippy 제안)
-
-### 2. 헬퍼 함수로 출력 로직 분리
-
-**문제:** main.rs에서 출력 로직이 중복됨
-
-```rust
-// main.rs - 반복되는 출력 로직
-if pages.is_empty() {
-    println!("No pages found.");
-} else {
-    println!("Found {} page(s):", pages.len());
-    // ...
-}
-```
-
-**해결:** 별도의 헬퍼 함수로 분리
-
-```rust
-// main.rs
-fn print_pages(pages: &[notion_cli::NotionPage]) {
-    if pages.is_empty() {
-        println!("No pages found.");
-        return;
-    }
-    println!("Found {} page(s):", pages.len());
-    // ...
-}
-```
-
-**학습 포인트:**
-- **슬라이스**: `&[NotionPage]`로 참조 전달
-- **조기 반환**: `return`으로 가독성 향상
-- **조건문 대신 함수 분리**: 복잡한 로직을 함수로 추출
-
-### 3. 불필요한 타입 제거
-
-**문제:** `NotionResponse`와 `SearchResponse`가 거의 동일한 구조
-
-```rust
-// models.rs - 불필요한 중복
-#[derive(Debug, Serialize, Deserialize)]
-pub struct NotionResponse {
-    pub results: Vec<serde_json::Value>,
-    pub has_more: bool,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-pub struct SearchResponse {
-    pub results: Vec<serde_json::Value>,
-}
-```
-
-**해결:** 직접 `serde_json::Value` 사용
-
-```rust
-// client.rs - 직접 JSON 처리
-let json: serde_json::Value = response.json().await?;
-let results = json["results"].as_array().ok_or_else(|| {
-    anyhow::anyhow!("Invalid response: results field missing")
-})?;
-```
-
-**학습 포인트:**
-- **동적 타이핑**: 복잡한 JSON 구조를 `serde_json::Value`로 처리
-- **에러 처리**: `ok_or_else()`로 Result 변환
-- **최소한의 모델**: 꼭 필요한 구조체만 정의
-
-### 4. 에러 처리 개선
-
-**문제:** 수명(lifetime) 문제로 임시 값 참조 오류
-
-```rust
-// 에러 발생 코드
-let results = json["results"].as_array().unwrap_or(&vec![]);
-//                                            ^^^ 임시 벡터가 바로 해제됨
-```
-
-**해결:** 명시적 에러 처리
-
-```rust
-let results = json["results"].as_array().ok_or_else(|| {
-    anyhow::anyhow!("Invalid response: results field missing")
-})?;
-```
-
-**학습 포인트:**
-- **수명(lifetime)**: 임시 값의 수명 이해
-- **unwrap() 대신 명시적 에러**: 프로덕션 코드에서 `unwrap()` 피하기
-- **ok_or_else()**: `Option`을 `Result`로 변환
-
-### 5. 불필요한 클로저 제거 (Clippy)
-
-**문제:** identity 클로저 사용
-
-```rust
-.filter_map(|page| parse_page(page))
-//         ^^^^^^^^^^^^^^^^^^^^^^^^^ 클로저가 필요 없음
-```
-
-**해결:** 함수 직접 전달
-
-```rust
-.filter_map(parse_page)
-```
-
-**학습 포인트:**
-- **Clippy**: Rust 린터로 코드 품질 개선
-- **함수 포인터**: 클로저 대신 함수 직접 전달 가능
-- **간단한 코드가 최고**: 불필요한 추상화 피하기
-
----
-
-## 실전 코드 리뷰 체크리스트
-
-이 프로젝트를 리뷰한 후 나온 개선사항들입니다:
-
-- [x] 코드 중복 제거 (헬퍼 함수 분리)
-- [x] 불필요한 타입 제거 (간결한 모델)
-- [x] 에러 처리 개선 (unwrap() 피하기)
-- [x] 불필요한 클로저 제거 (함수 직접 전달)
-- [x] 출력 로직 분리 (헬퍼 함수)
-- [x] 모듈형 구조 적용 (책임 분리)
-- [x] 명확한 공개 API (lib.rs)
-- [x] Clippy 경고 해결
-
-## 최종 결과
-
-### 코드 메트릭
-
-| 파일 | 리팩토링 전 | 리팩토링 후 | 개선 |
-|------|----------|----------|------|
-| **총 라인** | 251 (1개 파일) | 226 (5개 파일) | ✅ 10% 감소 |
-| **client.rs** | 156 | 121 | ✅ 22% 감소 |
-| **models.rs** | 25 | 12 | ✅ 52% 감소 |
-| **main.rs** | 251 | 63 | ✅ 75% 감소 |
-| **가독성** | 낮음 | 높음 | ✅ 모듈화 |
-| **유지보수성** | 어려움 | 쉬움 | ✅ 책임 분리 |
-
-### 학습 요약
-
-이 프로젝트를 통해 학습한 실전 Rust 개발 패턴:
-
-1. **모듈 시스템**: 명확한 책임 분리
-2. **코드 중복 제거**: 헬퍼 함수 추출
-3. **에러 처리**: 명시적 에러 처리
-4. **함수형 프로그래밍**: 이터레터와 함수 직접 전달
-5. **라이브러리 & 바이너리**: 재사용 가능한 코드 구조
-6. **클린 코드**: 불필요한 추상화 피하기
-7. **자동화**: Clippy와 rustfmt 사용
-
-이 패턴들은 실제 프로덕션 환경에서도 그대로 적용할 수 있는 Best Practice입니다!
+- 모듈 분리
+- 비동기 HTTP 호출
+- JSON 파싱
+- CLI 설계
+- 실용적 에러 처리
+- 테스트와 린트 기반 마감 습관

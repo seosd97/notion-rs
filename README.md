@@ -1,19 +1,25 @@
 # Notion CLI
 
-A basic Notion CLI tool written in Rust for learning purposes.
+A practical Rust CLI for reading and writing Notion pages.
+
+The project still serves as a Rust learning exercise, but the current v1 goal is clear: provide a usable page-centric Notion workflow with a small and understandable codebase.
 
 ## Features
 
-- List pages from your Notion workspace
-- Get detailed information about a specific page
-- Search pages by query
+- List pages shared with the integration
+- Search pages by keyword
+- Inspect page metadata
+- Read page blocks as formatted text
+- Create a new page under a parent page
+- Append paragraph blocks to an existing page
 
 ## Installation
 
 ### Prerequisites
 
-- Rust toolchain installed
-- Notion API integration token
+- Rust toolchain
+- Notion integration token
+- Access to the pages you want to read or edit
 
 ### Build
 
@@ -21,120 +27,128 @@ A basic Notion CLI tool written in Rust for learning purposes.
 cargo build --release
 ```
 
-The compiled binary will be available at `./target/release/notion-cli`
+The binary will be available at `./target/release/notion-cli`.
 
 ## Setup
 
-1. Get your Notion API integration token from https://www.notion.so/my-integrations
-2. Set the `NOTION_API_KEY` environment variable:
+1. Create a Notion integration at https://www.notion.so/my-integrations
+2. Share the relevant Notion pages with that integration
+3. Export your token
 
 ```bash
 export NOTION_API_KEY=your_api_key_here
 ```
 
-Or add it to your shell configuration file (`.zshrc`, `.bashrc`, etc.):
+Optional: export a default parent page ID for quick page creation.
+
+```bash
+export NOTION_PARENT_PAGE_ID=your_parent_page_id_here
+```
+
+Persist both in your shell config if needed:
 
 ```bash
 echo 'export NOTION_API_KEY=your_api_key_here' >> ~/.zshrc
+echo 'export NOTION_PARENT_PAGE_ID=your_parent_page_id_here' >> ~/.zshrc
 source ~/.zshrc
 ```
 
 ## Usage
 
-### List all pages
+### List pages
 
 ```bash
 notion-cli list
-```
-
-List with limit:
-
-```bash
 notion-cli list --limit 5
-```
-
-### Get page details
-
-```bash
-notion-cli get <page_id>
-```
-
-Example:
-
-```bash
-notion-cli get 1a2b3c4d5e6f7g8h9i0j
 ```
 
 ### Search pages
 
 ```bash
-notion-cli search <query>
+notion-cli search "project notes"
+notion-cli search "meeting" --limit 10
 ```
 
-Example:
+### Get page metadata
 
 ```bash
-notion-cli search "project notes"
+notion-cli get <page_id>
+notion-cli get <page_id> --json
+```
+
+### Read page content
+
+```bash
+notion-cli read <page_id>
+notion-cli read <page_id> --max-depth 3
+```
+
+### Create a page
+
+```bash
+notion-cli create "Weekly Notes" --parent-page-id <page_id>
+notion-cli create "Weekly Notes" --content $'Agenda\n\nAction items'
+```
+
+If `NOTION_PARENT_PAGE_ID` is set, `--parent-page-id` can be omitted.
+
+### Append content
+
+```bash
+notion-cli append <page_id> "Follow-up item"
+notion-cli append <page_id> $'First paragraph\n\nSecond paragraph'
+```
+
+## Commands
+
+```text
+list    List shared Notion pages
+get     Retrieve page metadata
+read    Read page content as formatted text
+search  Search pages by title or content keywords
+create  Create a new page under a parent page
+append  Append paragraph blocks to an existing page
 ```
 
 ## Project Structure
 
-```
+```text
 src/
-├── main.rs       # Application entry point
-├── lib.rs        # Library public interface
-├── cli.rs        # CLI argument parsing
-├── client.rs     # Notion API client
-└── models.rs     # Data models
+├── main.rs       # CLI entry point and command dispatch
+├── lib.rs        # Public library interface
+├── cli.rs        # Command definitions
+├── config.rs     # Environment and app configuration
+├── client.rs     # Notion API client and transport flow
+├── output.rs     # Terminal output formatting
+├── models.rs     # Lightweight page/block models
+└── notion/
+    ├── mod.rs
+    ├── parser.rs   # Notion response parsing
+    └── requests.rs # Notion request body builders
 ```
 
-This modular structure follows Rust best practices for production applications.
+## Notes and Limits
+
+- v1 is intentionally page-centric. Database or data source management is not implemented yet.
+- `read` recursively follows nested blocks, but it renders a simplified text view rather than a full-fidelity Notion export.
+- `create` and `append` currently write paragraph blocks only.
+- The client uses Notion API version `2026-03-11`.
 
 ## Development
 
-This project demonstrates several Rust concepts:
-
-- **Modular design** with separate modules for different concerns
-- **Library & binary** separation
-- **pub visibility** for module exports
-- **Async programming** with `tokio`
-- **HTTP client** with `reqwest`
-- **Command-line argument parsing** with `clap`
-- **Error handling** with `anyhow`
-- **JSON serialization/deserialization** with `serde`
-- **Struct and enum** definitions
-- **Pattern matching** with `match`
-- **Option and Result** types for safe error handling
-- **Module system** with `use` statements
-
-### Testing the library
-
 ```bash
-# Test library build
-cargo test --lib
-
-# Run examples
-cargo run --example <example_name>
-```
-
-### Code quality
-
-```bash
-# Lint with clippy
-cargo clippy
-
-# Format code
 cargo fmt
+cargo test
+cargo clippy --all-targets --all-features -- -D warnings
 ```
 
 ## Documentation
 
-For detailed documentation, see:
-
 - **[QUICK_START.md](QUICK_START.md)** - Quick start guide (Korean)
-- **[LEARNING_GUIDE.md](LEARNING_GUIDE.md)** - Detailed learning guide with Rust concepts (Korean)
-- **[REFACTORING_GUIDE.md](REFACTORING_GUIDE.md)** - Refactoring patterns and best practices (Korean)
+- **[LEARNING_GUIDE.md](LEARNING_GUIDE.md)** - Updated learning guide (Korean)
+- **[REFACTORING_GUIDE.md](REFACTORING_GUIDE.md)** - Historical refactoring notes (Korean)
 - **[NODEJS_VS_RUST.md](NODEJS_VS_RUST.md)** - Node.js vs Rust comparison guide (Korean)
+- **[agent.md](agent.md)** - Contributor notes, intent, and working rules
 
 ## License
 

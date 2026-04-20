@@ -174,6 +174,21 @@ mod tests {
     }
 
     #[test]
+    fn parse_page_defaults_missing_optional_fields() {
+        let page = json!({
+            "id": "page-3",
+            "created_time": "2026-01-01T00:00:00.000Z",
+            "last_edited_time": "2026-01-01T00:00:00.000Z",
+            "properties": {}
+        });
+
+        let parsed = parse_page(&page).expect("page should parse");
+        assert_eq!(parsed.title, "Untitled");
+        assert_eq!(parsed.url, "");
+        assert_eq!(parsed.parent_kind, "unknown");
+    }
+
+    #[test]
     fn parse_block_extracts_todo_state_and_text() {
         let block = json!({
             "id": "block-1",
@@ -191,5 +206,69 @@ mod tests {
         assert_eq!(parsed.block_type, "to_do");
         assert!(parsed.checked);
         assert_eq!(parsed.text, "Ship v1");
+    }
+
+    #[test]
+    fn parse_block_list_extracts_common_block_texts() {
+        let response = json!({
+            "results": [
+                {
+                    "id": "block-2",
+                    "type": "paragraph",
+                    "has_children": false,
+                    "paragraph": {
+                        "rich_text": [
+                            { "plain_text": "Hello " },
+                            { "plain_text": "world" }
+                        ]
+                    }
+                },
+                {
+                    "id": "block-3",
+                    "type": "child_page",
+                    "has_children": true,
+                    "child_page": {
+                        "title": "Nested page"
+                    }
+                },
+                {
+                    "id": "block-4",
+                    "type": "divider",
+                    "has_children": false,
+                    "divider": {}
+                },
+                {
+                    "id": "block-5",
+                    "type": "image",
+                    "has_children": false,
+                    "image": {
+                        "caption": [
+                            { "plain_text": "Diagram caption" }
+                        ]
+                    }
+                }
+            ]
+        });
+
+        let blocks = parse_block_list(&response).expect("block list should parse");
+
+        assert_eq!(blocks.len(), 4);
+        assert_eq!(blocks[0].text, "Hello world");
+        assert_eq!(blocks[1].text, "Nested page");
+        assert!(blocks[1].has_children);
+        assert_eq!(blocks[2].text, "---");
+        assert_eq!(blocks[3].text, "Diagram caption");
+    }
+
+    #[test]
+    fn parse_block_list_rejects_missing_results_array() {
+        let response = json!({ "object": "list" });
+
+        let error = parse_block_list(&response).expect_err("missing results should fail");
+
+        assert_eq!(
+            error.to_string(),
+            "Invalid block response: results field missing or not an array"
+        );
     }
 }

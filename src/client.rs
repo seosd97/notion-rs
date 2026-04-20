@@ -220,3 +220,52 @@ fn build_api_error(status: reqwest::StatusCode, body: &str) -> anyhow::Error {
 
     anyhow::anyhow!("Notion API error ({}): {} {}", status, api_message, hint)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use reqwest::StatusCode;
+
+    #[test]
+    fn build_api_error_uses_json_message_and_permission_hint() {
+        let error = build_api_error(
+            StatusCode::FORBIDDEN,
+            r#"{"message":"insufficient permission"}"#,
+        );
+        let message = error.to_string();
+
+        assert!(message.contains("403 Forbidden"));
+        assert!(message.contains("insufficient permission"));
+        assert!(message.contains("target page is shared with the integration"));
+    }
+
+    #[test]
+    fn build_api_error_falls_back_to_raw_body() {
+        let error = build_api_error(StatusCode::TOO_MANY_REQUESTS, "rate limit exceeded");
+        let message = error.to_string();
+
+        assert!(message.contains("429 Too Many Requests"));
+        assert!(message.contains("rate limit exceeded"));
+        assert!(message.contains("Retry in a moment"));
+    }
+
+    #[test]
+    fn build_api_error_includes_auth_hint() {
+        let error = build_api_error(StatusCode::UNAUTHORIZED, r#"{"message":"invalid token"}"#);
+        let message = error.to_string();
+
+        assert!(message.contains("401 Unauthorized"));
+        assert!(message.contains("invalid token"));
+        assert!(message.contains("Check NOTION_API_KEY"));
+    }
+
+    #[test]
+    fn build_api_error_includes_missing_resource_hint() {
+        let error = build_api_error(StatusCode::NOT_FOUND, r#"{"message":"not found"}"#);
+        let message = error.to_string();
+
+        assert!(message.contains("404 Not Found"));
+        assert!(message.contains("not found"));
+        assert!(message.contains("page or block ID exists"));
+    }
+}

@@ -89,6 +89,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn page_search_body_filters_pages_only() {
+        let body = page_search_body();
+
+        assert_eq!(body["filter"]["property"], "object");
+        assert_eq!(body["filter"]["value"], "page");
+    }
+
+    #[test]
+    fn search_body_includes_query_and_page_filter() {
+        let body = search_body("project notes");
+
+        assert_eq!(body["query"], "project notes");
+        assert_eq!(body["filter"]["property"], "object");
+        assert_eq!(body["filter"]["value"], "page");
+    }
+
+    #[test]
     fn append_paragraphs_body_splits_blank_lines() {
         let body = append_paragraphs_body("first paragraph\n\nsecond paragraph")
             .expect("body should be built");
@@ -105,6 +122,23 @@ mod tests {
     fn append_paragraphs_body_rejects_empty_content() {
         let error = append_paragraphs_body(" \n\n ").expect_err("empty content should fail");
         assert_eq!(error.to_string(), "Content is empty after trimming.");
+    }
+
+    #[test]
+    fn append_paragraphs_body_trims_and_ignores_blank_paragraphs() {
+        let body = append_paragraphs_body("  first paragraph  \n\n\n  \n  second paragraph  ")
+            .expect("body should be built");
+        let children = body["children"].as_array().expect("children should exist");
+
+        assert_eq!(children.len(), 2);
+        assert_eq!(
+            children[0]["paragraph"]["rich_text"][0]["text"]["content"],
+            "first paragraph"
+        );
+        assert_eq!(
+            children[1]["paragraph"]["rich_text"][0]["text"]["content"],
+            "second paragraph"
+        );
     }
 
     #[test]
@@ -127,5 +161,25 @@ mod tests {
             children[1]["paragraph"]["rich_text"][0]["text"]["content"],
             "Action items"
         );
+    }
+
+    #[test]
+    fn create_page_body_omits_children_for_empty_content() {
+        let body = create_page_body("parent-1", "Empty Page", Some(" \n\n "));
+
+        assert_eq!(body["parent"]["page_id"], "parent-1");
+        assert!(body.get("children").is_none());
+    }
+
+    #[test]
+    fn create_page_body_omits_children_without_content() {
+        let body = create_page_body("parent-1", "Empty Page", None);
+
+        assert_eq!(body["parent"]["page_id"], "parent-1");
+        assert_eq!(
+            body["properties"]["title"][0]["text"]["content"],
+            "Empty Page"
+        );
+        assert!(body.get("children").is_none());
     }
 }

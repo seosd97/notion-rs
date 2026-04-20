@@ -59,3 +59,83 @@ pub enum Commands {
         content: String,
     },
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn list_accepts_positive_limit() {
+        let cli = Cli::try_parse_from(["notion-cli", "list", "--limit", "5"])
+            .expect("list command should parse");
+
+        match cli.command {
+            Commands::List { limit } => assert_eq!(limit, Some(5)),
+            _ => panic!("expected list command"),
+        }
+    }
+
+    #[test]
+    fn list_rejects_zero_limit() {
+        let error = match Cli::try_parse_from(["notion-cli", "list", "--limit", "0"]) {
+            Ok(_) => panic!("zero limit should fail"),
+            Err(error) => error,
+        };
+
+        assert!(error.to_string().contains("invalid value '0'"));
+    }
+
+    #[test]
+    fn read_uses_default_depth() {
+        let cli = Cli::try_parse_from(["notion-cli", "read", "page-1"]).expect("read should parse");
+
+        match cli.command {
+            Commands::Read { page_id, max_depth } => {
+                assert_eq!(page_id, "page-1");
+                assert_eq!(max_depth, 2);
+            }
+            _ => panic!("expected read command"),
+        }
+    }
+
+    #[test]
+    fn create_uses_parent_page_id_from_env() {
+        let previous = std::env::var_os("NOTION_PARENT_PAGE_ID");
+        std::env::set_var("NOTION_PARENT_PAGE_ID", "env-parent");
+
+        let cli = Cli::try_parse_from(["notion-cli", "create", "Weekly Notes"])
+            .expect("create should parse with env parent");
+
+        match previous {
+            Some(value) => std::env::set_var("NOTION_PARENT_PAGE_ID", value),
+            None => std::env::remove_var("NOTION_PARENT_PAGE_ID"),
+        }
+
+        match cli.command {
+            Commands::Create {
+                title,
+                parent_page_id,
+                content,
+            } => {
+                assert_eq!(title, "Weekly Notes");
+                assert_eq!(parent_page_id, "env-parent");
+                assert_eq!(content, None);
+            }
+            _ => panic!("expected create command"),
+        }
+    }
+
+    #[test]
+    fn append_parses_page_id_and_content() {
+        let cli = Cli::try_parse_from(["notion-cli", "append", "page-1", "hello"])
+            .expect("append should parse");
+
+        match cli.command {
+            Commands::Append { page_id, content } => {
+                assert_eq!(page_id, "page-1");
+                assert_eq!(content, "hello");
+            }
+            _ => panic!("expected append command"),
+        }
+    }
+}

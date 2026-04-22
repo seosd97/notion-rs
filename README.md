@@ -114,17 +114,17 @@ append  Append paragraph blocks to an existing page
 
 ```text
 src/
-├── main.rs       # CLI entry point and command dispatch
-├── lib.rs        # Public library interface
-├── cli.rs        # Command definitions
-├── config.rs     # Environment and app configuration
-├── client.rs     # Notion API client and transport flow
-├── output.rs     # Terminal output formatting
-├── models.rs     # Lightweight page/block models
+├── main.rs
+├── lib.rs
+├── cli.rs
+├── config.rs
+├── client.rs
+├── output.rs
+├── models.rs
 └── notion/
     ├── mod.rs
-    ├── parser.rs   # Notion response parsing
-    └── requests.rs # Notion request body builders
+    ├── parser.rs
+    └── requests.rs
 ```
 
 ## Notes and Limits
@@ -142,13 +142,14 @@ cargo test
 cargo clippy --all-targets --all-features -- -D warnings
 ```
 
+## Contributor Notes
+
+See [agent.md](agent.md) for project intent, architecture notes, and follow-up work.
+
 ## Documentation
 
-- **[QUICK_START.md](QUICK_START.md)** - Quick start guide (Korean)
-- **[LEARNING_GUIDE.md](LEARNING_GUIDE.md)** - Updated learning guide (Korean)
-- **[REFACTORING_GUIDE.md](REFACTORING_GUIDE.md)** - Historical refactoring notes (Korean)
-- **[NODEJS_VS_RUST.md](NODEJS_VS_RUST.md)** - Node.js vs Rust comparison guide (Korean)
-- **[agent.md](agent.md)** - Contributor notes, intent, and working rules
+- [Learning Guide](docs/LEARNING_GUIDE.md) explains the current Rust structure and key implementation choices.
+- [Node.js vs Rust](docs/NODEJS_VS_RUST.md) maps this project to familiar Node.js concepts.
 
 ## License
 

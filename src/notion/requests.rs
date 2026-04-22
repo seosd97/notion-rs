@@ -1,3 +1,4 @@
+use crate::error::{NotionError, Result};
 use serde_json::{json, Value};
 
 pub(crate) fn page_search_body() -> Value {
@@ -40,10 +41,12 @@ pub(crate) fn create_page_body(parent_page_id: &str, title: &str, content: Optio
     body
 }
 
-pub(crate) fn append_paragraphs_body(content: &str) -> anyhow::Result<Value> {
+pub(crate) fn append_paragraphs_body(content: &str) -> Result<Value> {
     let children = content_to_paragraph_blocks(content);
     if children.is_empty() {
-        return Err(anyhow::anyhow!("Content is empty after trimming."));
+        return Err(NotionError::InvalidInput(
+            "Content is empty after trimming.".into(),
+        ));
     }
 
     Ok(json!({ "children": children }))

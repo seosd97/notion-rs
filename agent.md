@@ -33,6 +33,13 @@
 - 네트워크 mocking을 포함한 통합 테스트
 - structured output mode(`--json`)의 범위 확장
 
+## 문서 구조
+
+- `README.md`: 설치, 설정, 사용법, 릴리즈 한계
+- `docs/LEARNING_GUIDE.md`: 현재 Rust 코드 구조와 학습 포인트
+- `docs/NODEJS_VS_RUST.md`: Node.js 관점에서 보는 이 프로젝트의 Rust 구조
+- `agent.md`: 작업 원칙, 구조 메모, 리뷰 체크리스트
+
 ## 리뷰 체크리스트
 
 - 실제 Notion API 응답이 100개를 넘을 때 잘리지 않는가

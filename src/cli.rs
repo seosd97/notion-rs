@@ -1,4 +1,4 @@
-pub use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand};
 
 #[derive(Parser)]
 #[command(name = "notion-cli")]
@@ -10,52 +10,53 @@ pub struct Cli {
 
 #[derive(Subcommand)]
 pub enum Commands {
-    /// List shared Notion pages
+    #[command(about = "List shared Notion pages")]
     List {
-        /// Maximum number of pages to return
-        #[arg(short, long, value_parser = clap::value_parser!(u32).range(1..))]
+        #[arg(short, long, help = "Maximum number of pages to return", value_parser = clap::value_parser!(u32).range(1..))]
         limit: Option<u32>,
     },
-    /// Retrieve page metadata
+    #[command(about = "Retrieve page metadata")]
     Get {
-        /// Page ID
+        #[arg(help = "Page ID")]
         page_id: String,
-        /// Print raw JSON instead of the summarized view
-        #[arg(long)]
+        #[arg(long, help = "Print raw JSON instead of the summarized view")]
         json: bool,
     },
-    /// Read page content as formatted text
+    #[command(about = "Read page content as formatted text")]
     Read {
-        /// Page ID
+        #[arg(help = "Page ID")]
         page_id: String,
-        /// Recursion depth for nested blocks
-        #[arg(long, default_value_t = 2)]
+        #[arg(long, default_value_t = 2, help = "Recursion depth for nested blocks")]
         max_depth: u8,
     },
-    /// Search pages by title or content keywords
+    #[command(about = "Search pages by title or content keywords")]
     Search {
-        /// Search query
+        #[arg(help = "Search query")]
         query: String,
-        /// Maximum number of pages to return
-        #[arg(short, long, value_parser = clap::value_parser!(u32).range(1..))]
+        #[arg(short, long, help = "Maximum number of pages to return", value_parser = clap::value_parser!(u32).range(1..))]
         limit: Option<u32>,
     },
-    /// Create a new page under a parent page
+    #[command(about = "Create a new page under a parent page")]
     Create {
-        /// New page title
+        #[arg(help = "New page title")]
         title: String,
-        /// Parent page ID. Falls back to NOTION_PARENT_PAGE_ID when omitted.
-        #[arg(long, env = "NOTION_PARENT_PAGE_ID")]
+        #[arg(
+            long,
+            env = "NOTION_PARENT_PAGE_ID",
+            help = "Parent page ID. Falls back to NOTION_PARENT_PAGE_ID when omitted"
+        )]
         parent_page_id: String,
-        /// Optional page body. Blank lines become separate paragraphs.
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Optional page body. Blank lines become separate paragraphs"
+        )]
         content: Option<String>,
     },
-    /// Append paragraph blocks to an existing page
+    #[command(about = "Append paragraph blocks to an existing page")]
     Append {
-        /// Page ID
+        #[arg(help = "Page ID")]
         page_id: String,
-        /// Content to append. Blank lines become separate paragraphs.
+        #[arg(help = "Content to append. Blank lines become separate paragraphs")]
         content: String,
     },
 }

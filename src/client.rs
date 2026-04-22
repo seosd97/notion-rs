@@ -1,5 +1,6 @@
 use crate::{
     config::{API_BASE_URL, NOTION_VERSION},
+    error::{NotionError, Result},
     models::{NotionBlock, NotionPage},
     notion::{
         parser::{parse_block_list, parse_page},
@@ -9,14 +10,17 @@ use crate::{
 use reqwest::header;
 use serde_json::Value;
 
-pub use crate::config::get_api_key;
-
 pub struct NotionClient {
     client: reqwest::Client,
+    base_url: String,
 }
 
 impl NotionClient {
-    pub fn new(api_key: String) -> anyhow::Result<Self> {
+    pub fn new(api_key: String) -> Result<Self> {
+        Self::with_base_url(api_key, API_BASE_URL.to_string())
+    }
+
+    pub fn with_base_url(api_key: String, base_url: String) -> Result<Self> {
         let mut headers = header::HeaderMap::new();
         headers.insert(
             "Authorization",
@@ -35,32 +39,29 @@ impl NotionClient {
             .default_headers(headers)
             .build()?;
 
-        Ok(NotionClient { client })
+        Ok(NotionClient { client, base_url })
     }
 
-    pub async fn list_pages(&self, limit: Option<u32>) -> anyhow::Result<Vec<NotionPage>> {
+    pub async fn list_pages(&self, limit: Option<u32>) -> Result<Vec<NotionPage>> {
         self.search_api(page_search_body(), limit).await
     }
 
-    pub async fn get_page(&self, page_id: &str) -> anyhow::Result<serde_json::Value> {
-        let url = format!("{}/pages/{}", API_BASE_URL, page_id);
+    pub async fn get_page(&self, page_id: &str) -> Result<serde_json::Value> {
+        let url = format!("{}/pages/{}", self.base_url, page_id);
         self.send_json(self.client.get(url)).await
     }
 
-    pub async fn get_page_summary(&self, page_id: &str) -> anyhow::Result<NotionPage> {
+    pub async fn get_page_summary(&self, page_id: &str) -> Result<NotionPage> {
         let page = self.get_page(page_id).await?;
-        parse_page(&page).ok_or_else(|| anyhow::anyhow!("Unable to parse page {}", page_id))
+        parse_page(&page)
+            .ok_or_else(|| NotionError::Parse(format!("Unable to parse page {page_id}")))
     }
 
-    pub async fn get_page_content(
-        &self,
-        page_id: &str,
-        max_depth: u8,
-    ) -> anyhow::Result<Vec<NotionBlock>> {
+    pub async fn get_page_content(&self, page_id: &str, max_depth: u8) -> Result<Vec<NotionBlock>> {
         self.get_block_children(page_id, max_depth).await
     }
 
-    pub async fn search(&self, query: &str, limit: Option<u32>) -> anyhow::Result<Vec<NotionPage>> {
+    pub async fn search(&self, query: &str, limit: Option<u32>) -> Result<Vec<NotionPage>> {
         self.search_api(search_body(query), limit).await
     }
 
@@ -69,32 +70,29 @@ impl NotionClient {
         parent_page_id: &str,
         title: &str,
         content: Option<&str>,
-    ) -> anyhow::Result<NotionPage> {
+    ) -> Result<NotionPage> {
         let body = create_page_body(parent_page_id, title, content);
-        let url = format!("{}/pages", API_BASE_URL);
+        let url = format!("{}/pages", self.base_url);
         let page = self.send_json(self.client.post(url).json(&body)).await?;
 
-        parse_page(&page).ok_or_else(|| anyhow::anyhow!("Unable to parse created page response"))
+        parse_page(&page)
+            .ok_or_else(|| NotionError::Parse("Unable to parse created page response".into()))
     }
 
     pub async fn append_paragraphs(
         &self,
         block_id: &str,
         content: &str,
-    ) -> anyhow::Result<Vec<NotionBlock>> {
+    ) -> Result<Vec<NotionBlock>> {
         let body = append_paragraphs_body(content)?;
-        let url = format!("{}/blocks/{}/children", API_BASE_URL, block_id);
+        let url = format!("{}/blocks/{}/children", self.base_url, block_id);
         let json = self.send_json(self.client.patch(url).json(&body)).await?;
 
         parse_block_list(&json)
     }
 
-    async fn search_api(
-        &self,
-        mut body: Value,
-        limit: Option<u32>,
-    ) -> anyhow::Result<Vec<NotionPage>> {
-        let url = format!("{}/search", API_BASE_URL);
+    async fn search_api(&self, mut body: Value, limit: Option<u32>) -> Result<Vec<NotionPage>> {
+        let url = format!("{}/search", self.base_url);
         let mut pages = Vec::new();
         let mut remaining = limit.unwrap_or(u32::MAX);
         let mut next_cursor: Option<String> = None;
@@ -114,7 +112,7 @@ impl NotionClient {
 
             let json = self.send_json(self.client.post(&url).json(&body)).await?;
             let results = json["results"].as_array().ok_or_else(|| {
-                anyhow::anyhow!("Invalid response: results field missing or not an array")
+                NotionError::Parse("Invalid response: results field missing or not an array".into())
             })?;
 
             pages.extend(results.iter().filter_map(parse_page));
@@ -126,12 +124,8 @@ impl NotionClient {
                 }
             }
 
-            let has_more = json["has_more"].as_bool().unwrap_or(false);
-            next_cursor = json["next_cursor"]
-                .as_str()
-                .map(std::string::ToString::to_string);
-
-            if !has_more || next_cursor.is_none() {
+            next_cursor = next_cursor_from(&json);
+            if next_cursor.is_none() {
                 break;
             }
 
@@ -145,8 +139,8 @@ impl NotionClient {
         &self,
         block_id: &str,
         remaining_depth: u8,
-    ) -> anyhow::Result<Vec<NotionBlock>> {
-        let url = format!("{}/blocks/{}/children", API_BASE_URL, block_id);
+    ) -> Result<Vec<NotionBlock>> {
+        let url = format!("{}/blocks/{}/children", self.base_url, block_id);
         let mut next_cursor: Option<String> = None;
         let mut all_blocks = Vec::new();
 
@@ -172,12 +166,8 @@ impl NotionClient {
 
             all_blocks.extend(blocks);
 
-            let has_more = json["has_more"].as_bool().unwrap_or(false);
-            next_cursor = json["next_cursor"]
-                .as_str()
-                .map(std::string::ToString::to_string);
-
-            if !has_more || next_cursor.is_none() {
+            next_cursor = next_cursor_from(&json);
+            if next_cursor.is_none() {
                 break;
             }
         }
@@ -185,10 +175,7 @@ impl NotionClient {
         Ok(all_blocks)
     }
 
-    async fn send_json(
-        &self,
-        request: reqwest::RequestBuilder,
-    ) -> anyhow::Result<serde_json::Value> {
+    async fn send_json(&self, request: reqwest::RequestBuilder) -> Result<serde_json::Value> {
         let response = request.send().await?;
         let status = response.status();
         let body = response.text().await?;
@@ -197,18 +184,30 @@ impl NotionClient {
             return Err(build_api_error(status, &body));
         }
 
-        serde_json::from_str(&body)
-            .map_err(|error| anyhow::anyhow!("Failed to parse Notion response: {error}"))
+        serde_json::from_str(&body).map_err(|error| {
+            NotionError::Parse(format!("Failed to parse Notion response: {error}"))
+        })
     }
 }
 
-fn build_api_error(status: reqwest::StatusCode, body: &str) -> anyhow::Error {
+fn next_cursor_from(json: &Value) -> Option<String> {
+    let has_more = json["has_more"].as_bool().unwrap_or(false);
+    if !has_more {
+        return None;
+    }
+    json["next_cursor"]
+        .as_str()
+        .map(std::string::ToString::to_string)
+}
+
+fn build_api_error(status: reqwest::StatusCode, body: &str) -> NotionError {
     let parsed = serde_json::from_str::<Value>(body).ok();
     let api_message = parsed
         .as_ref()
         .and_then(|value| value.get("message"))
         .and_then(Value::as_str)
-        .unwrap_or(body);
+        .unwrap_or(body)
+        .to_string();
 
     let hint = match status.as_u16() {
         401 => "Check NOTION_API_KEY.",
@@ -218,7 +217,12 @@ fn build_api_error(status: reqwest::StatusCode, body: &str) -> anyhow::Error {
         _ => "Review the Notion API response for details.",
     };
 
-    anyhow::anyhow!("Notion API error ({}): {} {}", status, api_message, hint)
+    NotionError::Api {
+        status: status.as_u16(),
+        status_text: status.to_string(),
+        message: api_message,
+        hint,
+    }
 }
 
 #[cfg(test)]
@@ -267,5 +271,24 @@ mod tests {
         assert!(message.contains("404 Not Found"));
         assert!(message.contains("not found"));
         assert!(message.contains("page or block ID exists"));
+    }
+
+    #[test]
+    fn build_api_error_exposes_status_code() {
+        let error = build_api_error(StatusCode::TOO_MANY_REQUESTS, "slow down");
+        assert_eq!(error.status(), Some(429));
+        assert!(error.is_rate_limited());
+    }
+
+    #[test]
+    fn next_cursor_from_returns_none_when_has_more_false() {
+        let json = serde_json::json!({ "has_more": false, "next_cursor": "abc" });
+        assert_eq!(next_cursor_from(&json), None);
+    }
+
+    #[test]
+    fn next_cursor_from_returns_cursor_when_has_more_true() {
+        let json = serde_json::json!({ "has_more": true, "next_cursor": "abc" });
+        assert_eq!(next_cursor_from(&json), Some("abc".to_string()));
     }
 }

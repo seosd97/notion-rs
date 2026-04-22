@@ -1,3 +1,4 @@
+use crate::error::{NotionError, Result};
 use crate::models::{NotionBlock, NotionPage};
 use serde_json::Value;
 
@@ -28,9 +29,9 @@ pub(crate) fn parse_page(page: &Value) -> Option<NotionPage> {
     })
 }
 
-pub(crate) fn parse_block_list(json: &Value) -> anyhow::Result<Vec<NotionBlock>> {
+pub(crate) fn parse_block_list(json: &Value) -> Result<Vec<NotionBlock>> {
     let results = json["results"].as_array().ok_or_else(|| {
-        anyhow::anyhow!("Invalid block response: results field missing or not an array")
+        NotionError::Parse("Invalid block response: results field missing or not an array".into())
     })?;
 
     Ok(results.iter().filter_map(parse_block).collect())

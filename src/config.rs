@@ -15,7 +15,7 @@ impl AppConfig {
     }
 }
 
-pub fn get_api_key() -> anyhow::Result<String> {
+fn get_api_key() -> anyhow::Result<String> {
     env::var("NOTION_API_KEY").map_err(|_| {
         anyhow::anyhow!(
             "NOTION_API_KEY environment variable not set. Please set it with: export NOTION_API_KEY=your_api_key"

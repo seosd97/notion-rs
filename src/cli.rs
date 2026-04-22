@@ -1,4 +1,4 @@
-pub use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand};
 
 #[derive(Parser)]
 #[command(name = "notion-cli")]

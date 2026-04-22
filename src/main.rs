@@ -1,3 +1,4 @@
+use clap::Parser;
 use notion_cli::{
     cli::{Cli, Commands},
     config::AppConfig,
@@ -5,7 +6,7 @@ use notion_cli::{
         print_append_result, print_blocks, print_created_page, print_page_details, print_pages,
         print_raw_json, print_search_results,
     },
-    NotionClient, Parser,
+    NotionClient,
 };
 
 #[tokio::main]
